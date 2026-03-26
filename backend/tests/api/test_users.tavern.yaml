@@ -1,0 +1,217 @@
+---
+test_name: Admin create user endpoint is disabled
+stages:
+  - name: Try to use disabled create user endpoint
+    request:
+      url: "{test_server_url}/api/v1/users"
+      method: POST
+      json:
+        email: "disabled@example.com"
+        password: "Disabled123!"
+        gender: "MALE"
+    response:
+      status_code: 405
+
+---
+test_name: Anyone can generate 50 mock users without authentication
+stages:
+  - name: Generate 50 mock users
+    request:
+      url: "{test_server_url}/api/v1/users/mock-users"
+      method: POST
+    response:
+      status_code: 201
+      strict: false
+      json:
+        total_created: 50
+      save:
+        json:
+          first_mock_email: items[0].email
+          first_mock_password: items[0].password
+      verify_response_with:
+        function: backend.tests.helpers:verify_mock_users_batch_response
+        extra_kwargs:
+          expected_total: 50
+
+  - name: Login with generated mock user credentials
+    request:
+      url: "{test_server_url}/api/v1/auth/login"
+      method: POST
+      json:
+        email: "{first_mock_email}"
+        password: "{first_mock_password}"
+    response:
+      status_code: 200
+      verify_response_with:
+        function: backend.tests.helpers:verify_auth_response
+
+---
+test_name: Anyone can generate mock users within requested age bounds
+stages:
+  - name: Generate mock users with custom age range
+    request:
+      url: "{test_server_url}/api/v1/users/mock-users?count=10&age_from=25&age_to=27"
+      method: POST
+    response:
+      status_code: 201
+      strict: false
+      json:
+        total_created: 10
+      verify_response_with:
+        function: backend.tests.helpers:verify_mock_users_batch_response
+        extra_kwargs:
+          expected_total: 10
+          age_from: 25
+          age_to: 27
+
+---
+test_name: Get current user profile
+stages:
+  - name: Register a user to fetch profile
+    request:
+      url: "{test_server_url}/api/v1/auth/register"
+      method: POST
+      json:
+        email: "fetchme@example.com"
+        password: "FetchMe123!"
+        gender: "MALE"
+    response:
+      status_code: 200
+      save:
+        json:
+          user_token: accessToken
+
+  - name: Get current user
+    request:
+      url: "{test_server_url}/api/v1/users/me"
+      method: GET
+      headers:
+        Authorization: "Bearer {user_token}"
+    response:
+      status_code: 200
+      verify_response_with:
+        function: backend.tests.helpers:verify_user_response
+
+---
+test_name: Get current user without auth
+stages:
+  - name: Try to get profile without token
+    request:
+      url: "{test_server_url}/api/v1/users/me"
+      method: GET
+    response:
+      status_code: 401
+
+---
+test_name: User updates own profile
+stages:
+  - name: Register a user to update
+    request:
+      url: "{test_server_url}/api/v1/auth/register"
+      method: POST
+      json:
+        email: "updateme@example.com"
+        password: "UpdateMe12!"
+        gender: "FEMALE"
+    response:
+      status_code: 200
+      save:
+        json:
+          user_token: accessToken
+
+  - name: Update own first and last name
+    request:
+      url: "{test_server_url}/api/v1/users/me"
+      method: PATCH
+      headers:
+        Authorization: "Bearer {user_token}"
+      json:
+        first_name: "Alice"
+        last_name: "Johnson"
+    response:
+      status_code: 200
+      strict: false
+      json:
+        first_name: "Alice"
+        last_name: "Johnson"
+      verify_response_with:
+        function: backend.tests.helpers:verify_user_response
+
+---
+test_name: Update without auth
+stages:
+  - name: Try to update user without token
+    request:
+      url: "{test_server_url}/api/v1/users/me"
+      method: PATCH
+      json:
+        first_name: "Hacker"
+        last_name: "User"
+    response:
+      status_code: 401
+
+---
+test_name: List users
+stages:
+  - name: Get users list
+    request:
+      url: "{test_server_url}/api/v1/users"
+      method: GET
+    response:
+      status_code: 200
+      verify_response_with:
+        function: backend.tests.helpers:verify_users_list
+
+---
+test_name: List users with pagination
+stages:
+  - name: Get users list with pagination
+    request:
+      url: "{test_server_url}/api/v1/users?page=0&size=5"
+      method: GET
+    response:
+      status_code: 200
+      strict: false
+      json:
+        page: 0
+        size: 5
+      verify_response_with:
+        function: backend.tests.helpers:verify_users_list
+
+---
+test_name: List users with invalid page size
+stages:
+  - name: Try to get users list with size less than one
+    request:
+      url: "{test_server_url}/api/v1/users?page=0&size=0"
+      method: GET
+    response:
+      status_code: 422
+
+---
+test_name: Update profile with invalid age
+stages:
+  - name: Register user for invalid profile update
+    request:
+      url: "{test_server_url}/api/v1/auth/register"
+      method: POST
+      json:
+        email: "invalid-age-update@example.com"
+        password: "InvalidAge123!"
+        gender: "FEMALE"
+    response:
+      status_code: 200
+      save:
+        json:
+          user_token: accessToken
+
+  - name: Try to update profile with age below minimum
+    request:
+      url: "{test_server_url}/api/v1/users/me"
+      method: PATCH
+      headers:
+        Authorization: "Bearer {user_token}"
+      json:
+        age: 17
+    response:
+      status_code: 422

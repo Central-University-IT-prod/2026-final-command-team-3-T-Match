@@ -1,0 +1,270 @@
+---
+test_name: Block and unblock user flow
+stages:
+  - name: Register blocker user
+    request:
+      url: "{test_server_url}/api/v1/auth/register"
+      method: POST
+      json:
+        email: "blocker@example.com"
+        password: "Blocker123!"
+        gender: "MALE"
+    response:
+      status_code: 200
+      save:
+        json:
+          blocker_id: user.id
+          blocker_token: accessToken
+
+  - name: Register blocked user
+    request:
+      url: "{test_server_url}/api/v1/auth/register"
+      method: POST
+      json:
+        email: "blocked@example.com"
+        password: "Blocked123!"
+        gender: "FEMALE"
+    response:
+      status_code: 200
+      save:
+        json:
+          blocked_id: user.id
+
+  - name: Block the other user
+    request:
+      url: "{test_server_url}/api/v1/blocks"
+      method: POST
+      headers:
+        Authorization: "Bearer {blocker_token}"
+      json:
+        blocked_user_id: "{blocked_id}"
+        reason: "testing"
+    response:
+      status_code: 201
+      verify_response_with:
+        function: backend.tests.helpers:verify_block_response
+      save:
+        json:
+          block_id: id
+
+  - name: List blocks
+    request:
+      url: "{test_server_url}/api/v1/blocks/me?page=0&size=20"
+      method: GET
+      headers:
+        Authorization: "Bearer {blocker_token}"
+    response:
+      status_code: 200
+      verify_response_with:
+        function: backend.tests.helpers:verify_block_list
+
+  - name: Unblock user
+    request:
+      url: "{test_server_url}/api/v1/blocks/{block_id}"
+      method: DELETE
+      headers:
+        Authorization: "Bearer {blocker_token}"
+    response:
+      status_code: 204
+
+  - name: Ensure block list is empty after unblock
+    request:
+      url: "{test_server_url}/api/v1/blocks/me?page=0&size=20"
+      method: GET
+      headers:
+        Authorization: "Bearer {blocker_token}"
+    response:
+      status_code: 200
+      verify_response_with:
+        function: backend.tests.helpers:verify_block_list
+
+---
+test_name: Unblock restores ability to write in chat
+stages:
+  - name: Register first user for unblock chat flow
+    request:
+      url: "{test_server_url}/api/v1/auth/register"
+      method: POST
+      json:
+        email: "unblock-chat-a@example.com"
+        password: "UnblockChatA123!"
+        gender: "MALE"
+    response:
+      status_code: 200
+      save:
+        json:
+          user_a_id: user.id
+          user_a_token: accessToken
+
+  - name: Register second user for unblock chat flow
+    request:
+      url: "{test_server_url}/api/v1/auth/register"
+      method: POST
+      json:
+        email: "unblock-chat-b@example.com"
+        password: "UnblockChatB123!"
+        gender: "FEMALE"
+    response:
+      status_code: 200
+      save:
+        json:
+          user_b_id: user.id
+          user_b_token: accessToken
+
+  - name: First user likes second user
+    request:
+      url: "{test_server_url}/api/v1/actions"
+      method: POST
+      headers:
+        Authorization: "Bearer {user_a_token}"
+      json:
+        target_user_id: "{user_b_id}"
+        action_type: "like"
+        recommendation_id: null
+    response:
+      status_code: 201
+
+  - name: Second user likes first user and creates match
+    request:
+      url: "{test_server_url}/api/v1/actions"
+      method: POST
+      headers:
+        Authorization: "Bearer {user_b_token}"
+      json:
+        target_user_id: "{user_a_id}"
+        action_type: "like"
+        recommendation_id: null
+    response:
+      status_code: 201
+
+  - name: Load conversations and save conversation id
+    request:
+      url: "{test_server_url}/api/v1/conversations?page=0&size=20"
+      method: GET
+      headers:
+        Authorization: "Bearer {user_a_token}"
+    response:
+      status_code: 200
+      save:
+        json:
+          conversation_id: items[0].id
+
+  - name: Send message before block
+    request:
+      url: "{test_server_url}/api/v1/conversations/{conversation_id}/messages"
+      method: POST
+      headers:
+        Authorization: "Bearer {user_a_token}"
+      json:
+        message_text: "before block"
+    response:
+      status_code: 201
+
+  - name: Block second user
+    request:
+      url: "{test_server_url}/api/v1/blocks"
+      method: POST
+      headers:
+        Authorization: "Bearer {user_a_token}"
+      json:
+        blocked_user_id: "{user_b_id}"
+    response:
+      status_code: 201
+      verify_response_with:
+        function: backend.tests.helpers:verify_block_response
+      save:
+        json:
+          unblock_block_id: id
+
+  - name: Sending message while blocked should fail
+    request:
+      url: "{test_server_url}/api/v1/conversations/{conversation_id}/messages"
+      method: POST
+      headers:
+        Authorization: "Bearer {user_a_token}"
+      json:
+        message_text: "blocked message"
+    response:
+      status_code: 409
+      verify_response_with:
+        function: backend.tests.helpers:verify_error_response
+
+  - name: Unblock second user
+    request:
+      url: "{test_server_url}/api/v1/blocks/{unblock_block_id}"
+      method: DELETE
+      headers:
+        Authorization: "Bearer {user_a_token}"
+    response:
+      status_code: 204
+
+  - name: Sending message after unblock should work again
+    request:
+      url: "{test_server_url}/api/v1/conversations/{conversation_id}/messages"
+      method: POST
+      headers:
+        Authorization: "Bearer {user_a_token}"
+      json:
+        message_text: "after unblock"
+    response:
+      status_code: 201
+
+---
+test_name: Block self is forbidden by business rules
+stages:
+  - name: Register user for self block scenario
+    request:
+      url: "{test_server_url}/api/v1/auth/register"
+      method: POST
+      json:
+        email: "self-block@example.com"
+        password: "SelfBlock123!"
+        gender: "MALE"
+    response:
+      status_code: 200
+      save:
+        json:
+          user_id: user.id
+          user_token: accessToken
+
+  - name: Try to block yourself
+    request:
+      url: "{test_server_url}/api/v1/blocks"
+      method: POST
+      headers:
+        Authorization: "Bearer {user_token}"
+      json:
+        blocked_user_id: "{user_id}"
+        reason: "self-block-check"
+    response:
+      status_code: 400
+      verify_response_with:
+        function: backend.tests.helpers:verify_error_response
+
+---
+test_name: Delete unknown block returns not found
+stages:
+  - name: Register user for unknown block deletion
+    request:
+      url: "{test_server_url}/api/v1/auth/register"
+      method: POST
+      json:
+        email: "delete-unknown-block@example.com"
+        password: "DeleteUnknownBlock123!"
+        gender: "FEMALE"
+    response:
+      status_code: 200
+      save:
+        json:
+          user_token: accessToken
+
+  - name: Try to delete non-existent block id
+    request:
+      url: "{test_server_url}/api/v1/blocks/not-existing-block-id"
+      method: DELETE
+      headers:
+        Authorization: "Bearer {user_token}"
+    response:
+      status_code: 404
+      verify_response_with:
+        function: backend.tests.helpers:verify_error_response

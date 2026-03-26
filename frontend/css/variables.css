@@ -1,0 +1,16 @@
+:root {
+  --bg: #f4f5f7;
+  --text: #333333;
+  --muted: #8d939a;
+  --soft: #ffffff;
+  --soft-2: #f0f0f0;
+  --chip: #4f4f4f;
+  --card: #ffffff;
+  --border: #e0e0e0;
+  --shadow: 0 24px 60px rgba(0, 0, 0, 0.12);
+  --shadow-soft: 0 12px 24px rgba(0, 0, 0, 0.08);
+  --yellow: #ffdd2d;
+  --blue: #428bf9;
+  --badge: #ff2b2b;
+  --nav: #b0b0b0;
+}

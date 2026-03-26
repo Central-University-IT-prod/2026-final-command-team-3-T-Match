@@ -1,0 +1,127 @@
+---
+test_name: Register generates 50 mock transactions
+stages:
+  - name: Register a user with gender
+    request:
+      url: "{test_server_url}/api/v1/auth/register"
+      method: POST
+      json:
+        email: "transactions@example.com"
+        password: "Transactions123!"
+        gender: "MALE"
+    response:
+      status_code: 200
+      save:
+        json:
+          user_token: accessToken
+
+  - name: Load generated transactions
+    request:
+      url: "{test_server_url}/api/v1/banking-transactions/me?page=0&size=50"
+      method: GET
+      headers:
+        Authorization: "Bearer {user_token}"
+    response:
+      status_code: 200
+      save:
+        json:
+          transaction_id: items[0].id
+      strict: false
+      json:
+        total: 50
+        page: 0
+        size: 50
+      verify_response_with:
+        function: backend.tests.helpers:verify_transactions_list
+
+  - name: Disable one transaction
+    request:
+      url: "{test_server_url}/api/v1/banking-transactions/{transaction_id}/visibility"
+      method: PATCH
+      headers:
+        Authorization: "Bearer {user_token}"
+      json:
+        is_visible: false
+    response:
+      status_code: 200
+      strict: false
+      json:
+        id: "{transaction_id}"
+        is_visible: false
+
+  - name: Load transactions with disabled item still present
+    request:
+      url: "{test_server_url}/api/v1/banking-transactions/me?page=0&size=50"
+      method: GET
+      headers:
+        Authorization: "Bearer {user_token}"
+    response:
+      status_code: 200
+      strict: false
+      json:
+        total: 50
+        page: 0
+        size: 50
+      verify_response_with:
+        - function: backend.tests.helpers:verify_transactions_list
+        - function: backend.tests.helpers:verify_transaction_visibility_in_list
+          extra_kwargs:
+            transaction_id: "{transaction_id}"
+            is_visible: false
+
+  - name: Enable one transaction back
+    request:
+      url: "{test_server_url}/api/v1/banking-transactions/{transaction_id}/visibility"
+      method: PATCH
+      headers:
+        Authorization: "Bearer {user_token}"
+      json:
+        is_visible: true
+    response:
+      status_code: 200
+      strict: false
+      json:
+        id: "{transaction_id}"
+        is_visible: true
+
+---
+test_name: Get transactions without auth
+stages:
+  - name: Try to load transactions without token
+    request:
+      url: "{test_server_url}/api/v1/banking-transactions/me?page=0&size=20"
+      method: GET
+    response:
+      status_code: 401
+      verify_response_with:
+        function: backend.tests.helpers:verify_error_response
+
+---
+test_name: Update visibility for unknown transaction
+stages:
+  - name: Register user for unknown transaction visibility update
+    request:
+      url: "{test_server_url}/api/v1/auth/register"
+      method: POST
+      json:
+        email: "unknown-transaction@example.com"
+        password: "UnknownTransaction123!"
+        gender: "FEMALE"
+    response:
+      status_code: 200
+      save:
+        json:
+          user_token: accessToken
+
+  - name: Try to update visibility for non-existent transaction
+    request:
+      url: "{test_server_url}/api/v1/banking-transactions/not-existing-transaction-id/visibility"
+      method: PATCH
+      headers:
+        Authorization: "Bearer {user_token}"
+      json:
+        is_visible: false
+    response:
+      status_code: 404
+      verify_response_with:
+        function: backend.tests.helpers:verify_error_response

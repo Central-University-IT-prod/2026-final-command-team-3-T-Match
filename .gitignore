@@ -1,0 +1,15 @@
+.key
+.env
+.env.*
+!.env.example
+node_modules/
+frontend/node_modules/
+participants-criteria.json
+backend/src/static/uploads/
+.venv/
+venv/
+__pycache__/
+.pytest_cache/
+.DS_Store
+.idea/
+tests_backend/

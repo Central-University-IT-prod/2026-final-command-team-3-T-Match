@@ -1,0 +1,108 @@
+/* iOS-style Virtual Keyboard */
+:root {
+  --kb-bg: #d1d5db;
+  --kb-key-bg: #ffffff;
+  --kb-key-active: #e5e5e5;
+  --kb-special-bg: #adb5bd;
+  --kb-special-active: #ffffff;
+  --kb-text: #000000;
+  --kb-height: 280px;
+}
+
+.virtual-keyboard {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  height: var(--kb-height);
+  background-color: var(--kb-bg);
+  padding: 8px 6px 24px; /* Bottom padding for safe area */
+  z-index: 1000;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  box-shadow: 0 -1px 0 rgba(0, 0, 0, 0.1);
+  transform: translateY(100%);
+  transition: transform 0.25s cubic-bezier(0.33, 1, 0.68, 1);
+  user-select: none;
+  -webkit-user-select: none;
+  box-sizing: border-box;
+}
+
+.virtual-keyboard.visible {
+  transform: translateY(0);
+}
+
+.kb-row {
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+}
+
+.kb-key {
+  background-color: var(--kb-key-bg);
+  color: var(--kb-text);
+  border-radius: 5px;
+  border: none;
+  box-shadow: 0 1px 0 #898a8d;
+  font-size: 22px; /* iOS-like large font */
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  height: 46px;
+  min-width: 30px;
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color 0.1s;
+}
+
+.kb-key:active {
+  background-color: var(--kb-key-active);
+}
+
+.kb-key.kb-special {
+  background-color: var(--kb-special-bg);
+  flex-grow: 1.5;
+  font-size: 16px;
+}
+
+.kb-key.kb-special:active {
+  background-color: var(--kb-key-bg); /* Inverted for special keys on iOS */
+}
+
+.kb-key.kb-space {
+  flex-grow: 5;
+  font-size: 16px;
+  color: transparent; /* "Space" text hidden or use space icon */
+}
+
+/* Adjustments for specific rows to match visual */
+.kb-row:nth-child(2) {
+  padding: 0 16px; /* Indent second row */
+}
+
+.kb-icon {
+  width: 20px;
+  height: 20px;
+  fill: currentColor;
+}
+
+/* Input area adjustment when keyboard is active */
+.chat-footer-wrapper {
+  transition: bottom 0.25s cubic-bezier(0.33, 1, 0.68, 1);
+  z-index: 1001; /* Above keyboard */
+}
+
+.keyboard-open .chat-footer-wrapper {
+  bottom: var(--kb-height);
+}
+
+.keyboard-open .chat-screen {
+  padding-bottom: calc(var(--kb-height) + 80px); /* Extra space for scrolling */
+}
+
+/* Hide chat tabs or bottom nav if present when keyboard is open to save space if needed, 
+   but iOS usually keeps them or overlays. We'll keep it simple. */

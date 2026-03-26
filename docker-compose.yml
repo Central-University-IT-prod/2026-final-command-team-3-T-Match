@@ -1,0 +1,475 @@
+name: t-match
+
+x-api-env: &api-env
+  DB_PORT: 5432
+  DB_NAME: ${POSTGRES_DB:-testdb}
+  DB_USER: ${POSTGRES_USER:-postgres}
+  DB_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+  REDIS_PORT: ${REDIS_PORT:-6379}
+  REDIS_DB: ${REDIS_DB:-0}
+  REDIS_PASSWORD: ${REDIS_PASSWORD:-}
+  REDIS_BLACKLIST_KEY_PREFIX: ${REDIS_BLACKLIST_KEY_PREFIX:-recommendation:blacklist}
+  REDIS_BLACKLIST_TTL_SECONDS: ${REDIS_BLACKLIST_TTL_SECONDS:-259200}
+  NATS_URL: ${NATS_URL:-}
+  ML_TRANSACTIONS_SUBJECT: ${ML_TRANSACTIONS_SUBJECT:-ml.transactions.process}
+  ML_INTERACTIONS_SUBJECT: ${ML_INTERACTIONS_SUBJECT:-ml.interactions.update}
+  ML_RECOMMENDATIONS_SUBJECT: ${ML_RECOMMENDATIONS_SUBJECT:-ml.recommendations.get}
+  ML_REQUEST_TIMEOUT_SECONDS: ${ML_REQUEST_TIMEOUT_SECONDS:-5.0}
+  ML_REQUEST_MAX_ATTEMPTS: ${ML_REQUEST_MAX_ATTEMPTS:-5}
+  ML_REQUEST_RETRY_DELAY_SECONDS: ${ML_REQUEST_RETRY_DELAY_SECONDS:-0.25}
+  ML_MODEL_VERSION: ${ML_MODEL_VERSION:-ml-service}
+  RECOMMENDATION_EXPERIMENT_KEY: ${RECOMMENDATION_EXPERIMENT_KEY:-recommendation_ranker_v1}
+  RECOMMENDATION_ML_ROLLOUT_PERCENT: ${RECOMMENDATION_ML_ROLLOUT_PERCENT:-100}
+  RECOMMENDATION_EXPERIMENT_SALT: ${RECOMMENDATION_EXPERIMENT_SALT:-recommendation-ranker-salt}
+  CLICKHOUSE_ENABLED: ${CLICKHOUSE_ENABLED:-true}
+  CLICKHOUSE_HOST: ${CLICKHOUSE_HOST:-clickhouse}
+  CLICKHOUSE_PORT: ${CLICKHOUSE_PORT:-8123}
+  CLICKHOUSE_DATABASE: ${CLICKHOUSE_DATABASE:-analytics}
+  CLICKHOUSE_USER: ${CLICKHOUSE_USER:-analytics}
+  CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:-analytics}
+  CLICKHOUSE_SECURE: ${CLICKHOUSE_SECURE:-false}
+  CLICKHOUSE_EVENTS_TABLE: ${CLICKHOUSE_EVENTS_TABLE:-analytics_events}
+  CLICKHOUSE_TIMEOUT_SECONDS: ${CLICKHOUSE_TIMEOUT_SECONDS:-3.0}
+  ADMIN_EMAIL: ${ADMIN_EMAIL}
+  ADMIN_FULLNAME: ${ADMIN_FULLNAME}
+  ADMIN_PASSWORD: ${ADMIN_PASSWORD}
+  RANDOM_SECRET: ${RANDOM_SECRET}
+  DROP_DB_ON_STARTUP: ${DROP_DB_ON_STARTUP:-false}
+  SERVER_ADDRESS: 0.0.0.0:8080
+  ACCESS_TOKEN_TTL_SECONDS: ${ACCESS_TOKEN_TTL_SECONDS:-900}
+  REFRESH_TOKEN_TTL_SECONDS: ${REFRESH_TOKEN_TTL_SECONDS:-604800}
+  REFRESH_COOKIE_NAME: ${REFRESH_COOKIE_NAME:-refresh_token}
+  REFRESH_COOKIE_PATH: ${REFRESH_COOKIE_PATH:-/api/v1/auth}
+  REFRESH_COOKIE_SECURE: ${REFRESH_COOKIE_SECURE:-false}
+  REFRESH_COOKIE_SAMESITE: ${REFRESH_COOKIE_SAMESITE:-lax}
+  MOCK_TRANSACTIONS_CSV_PATH: ${MOCK_TRANSACTIONS_CSV_PATH:-backend/data/transaction_50_new.csv}
+  MOCK_TRANSACTIONS_COUNT: ${MOCK_TRANSACTIONS_COUNT:-50}
+  MOCK_TRANSACTIONS_WINDOW_DAYS: ${MOCK_TRANSACTIONS_WINDOW_DAYS:-60}
+
+x-ml-env: &ml-env
+  MODEL_PATH: ${ML_MODEL_PATH:-/app/ml/data/model.onnx}
+  COLLECTION_NAME: ${ML_COLLECTION_NAME:-users}
+  EMBED_DIM: ${ML_EMBED_DIM:-196}
+  MAX_SEQ_LEN: ${ML_MAX_SEQ_LEN:-50}
+  MAX_CHAR_LEN: ${ML_MAX_CHAR_LEN:-35}
+  CANDIDATE_POOL_LIMIT: ${ML_CANDIDATE_POOL_LIMIT:-100}
+  REDIS_PORT: ${REDIS_PORT:-6379}
+  REDIS_DB: ${REDIS_DB:-0}
+  REDIS_PASSWORD: ${REDIS_PASSWORD:-}
+  REDIS_BLACKLIST_KEY_PREFIX: ${REDIS_BLACKLIST_KEY_PREFIX:-recommendation:blacklist}
+
+x-postgres-healthcheck: &postgres-healthcheck
+  test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-testdb} -h 127.0.0.1"]
+  interval: 5s
+  timeout: 5s
+  retries: 10
+  start_period: 5s
+
+x-api-healthcheck: &api-healthcheck
+  test: ["CMD", "curl", "-f", "http://localhost:8080/ready"]
+  interval: 5s
+  timeout: 5s
+  retries: 10
+  start_period: 10s
+
+x-redis-healthcheck: &redis-healthcheck
+  test: ["CMD", "redis-cli", "ping"]
+  interval: 5s
+  timeout: 3s
+  retries: 10
+  start_period: 5s
+
+x-clickhouse-healthcheck: &clickhouse-healthcheck
+  test: ["CMD", "clickhouse-client", "--user", "${CLICKHOUSE_USER:-analytics}", "--password", "${CLICKHOUSE_PASSWORD:-analytics}", "--query", "SELECT 1"]
+  interval: 5s
+  timeout: 5s
+  retries: 20
+  start_period: 10s
+
+x-nginx-healthcheck: &nginx-healthcheck
+  test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1/ || exit 1"]
+  interval: 3s
+  timeout: 3s
+  retries: 10
+  start_period: 3s
+
+services:
+  postgres:
+    image: postgres:15-alpine
+    profiles: [dev, prod]
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-testdb}
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck: *postgres-healthcheck
+
+  redis:
+    image: redis:7-alpine
+    profiles: [dev, prod]
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis_data:/data
+    healthcheck: *redis-healthcheck
+
+  nats:
+    image: nats:2.11-alpine
+    profiles: [dev, prod]
+    restart: unless-stopped
+    command: ["-js", "-m", "8222"]
+
+  qdrant:
+    image: qdrant/qdrant:v1.15.1
+    profiles: [dev, prod]
+    restart: unless-stopped
+    volumes:
+      - qdrant_data:/qdrant/storage
+
+  clickhouse:
+    image: clickhouse/clickhouse-server:24.8
+    profiles: [dev, prod]
+    restart: unless-stopped
+    environment:
+      CLICKHOUSE_DB: ${CLICKHOUSE_DATABASE:-analytics}
+      CLICKHOUSE_USER: ${CLICKHOUSE_USER:-analytics}
+      CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:-analytics}
+    volumes:
+      - clickhouse_data:/var/lib/clickhouse
+    healthcheck: *clickhouse-healthcheck
+
+  ml:
+    build: ./ml
+    profiles: [dev, prod]
+    restart: unless-stopped
+    environment:
+      <<: *ml-env
+      NATS_URL: nats://nats:4222
+      QDRANT_URL: http://qdrant:6333
+      REDIS_HOST: redis
+    volumes:
+      - ./ml/data:/app/ml/data:ro
+    depends_on:
+      nats:
+        condition: service_started
+      qdrant:
+        condition: service_started
+      redis:
+        condition: service_healthy
+
+  api:
+    build: ./backend
+    profiles: [prod]
+    restart: unless-stopped
+    expose:
+      - "8080"
+    environment:
+      <<: *api-env
+      DB_HOST: postgres
+      REDIS_HOST: redis
+      NATS_URL: nats://nats:4222
+      CLICKHOUSE_HOST: clickhouse
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      clickhouse:
+        condition: service_healthy
+      nats:
+        condition: service_started
+      ml:
+        condition: service_started
+      migrate:
+        condition: service_completed_successfully
+    healthcheck: *api-healthcheck
+    volumes:
+      - backend_static_data:/app/backend/src/static
+
+  migrate:
+    build: ./backend
+    profiles: [prod]
+    entrypoint: ["python", "-m", "backend.src.run_migrations"]
+    command: ["upgrade", "head"]
+    environment:
+      <<: *api-env
+      DB_HOST: postgres
+      REDIS_HOST: redis
+      CLICKHOUSE_HOST: clickhouse
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  frontend:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+    profiles: [dev, prod, test]
+    restart: unless-stopped
+    volumes:
+      - frontend_dist:/srv/frontend
+
+  nginx-dev:
+    build:
+      context: .
+      dockerfile: nginx/Dockerfile
+    profiles: [dev]
+    restart: unless-stopped
+    environment:
+      API_UPSTREAM: api-dev
+    ports:
+      - "3000:80"
+    volumes:
+      - frontend_dist:/usr/share/nginx/html:ro
+    healthcheck: *nginx-healthcheck
+    depends_on:
+      frontend:
+        condition: service_started
+      api-dev:
+        condition: service_healthy
+
+  nginx:
+    build:
+      context: .
+      dockerfile: nginx/Dockerfile
+    profiles: [prod]
+    restart: unless-stopped
+    environment:
+      API_UPSTREAM: api
+    ports:
+      - "80:80"
+    volumes:
+      - frontend_dist:/usr/share/nginx/html:ro
+    healthcheck: *nginx-healthcheck
+    depends_on:
+      frontend:
+        condition: service_started
+      api:
+        condition: service_healthy
+
+  nginx-test:
+    build:
+      context: .
+      dockerfile: nginx/Dockerfile
+    profiles: [test]
+    environment:
+      API_UPSTREAM: frontend
+    expose:
+      - "80"
+    volumes:
+      - frontend_dist:/usr/share/nginx/html:ro
+    healthcheck: *nginx-healthcheck
+    depends_on:
+      frontend:
+        condition: service_started
+
+  api-dev:
+    build: ./backend
+    profiles: [dev]
+    command: ["uvicorn", "backend.src.main:app", "--host", "0.0.0.0", "--port", "8080", "--reload"]
+    environment:
+      <<: *api-env
+      DB_HOST: postgres
+      REDIS_HOST: redis
+      NATS_URL: nats://nats:4222
+      CLICKHOUSE_HOST: clickhouse
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./backend:/app/backend
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      clickhouse:
+        condition: service_healthy
+      nats:
+        condition: service_started
+      ml:
+        condition: service_started
+      migrate-dev:
+        condition: service_completed_successfully
+    healthcheck: *api-healthcheck
+
+  migrate-dev:
+    build: ./backend
+    profiles: [dev]
+    entrypoint: ["python", "-m", "backend.src.run_migrations"]
+    command: ["upgrade", "head"]
+    environment:
+      <<: *api-env
+      DB_HOST: postgres
+      REDIS_HOST: redis
+    volumes:
+      - ./backend:/app/backend
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  pgadmin:
+    image: dpage/pgadmin4:latest
+    profiles: [dev]
+    restart: unless-stopped
+    environment:
+      PGADMIN_DEFAULT_EMAIL: ${PGADMIN_DEFAULT_EMAIL:-admin@example.com}
+      PGADMIN_DEFAULT_PASSWORD: ${PGADMIN_DEFAULT_PASSWORD:-admin}
+      PGADMIN_LISTEN_PORT: 5050
+    ports:
+      - "5050:5050"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  test-postgres:
+    image: postgres:15-alpine
+    profiles: [test]
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-testdb}
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      <<: *postgres-healthcheck
+      interval: 3s
+      timeout: 3s
+
+  test-redis:
+    image: redis:7-alpine
+    profiles: [test]
+    tmpfs:
+      - /data
+    healthcheck:
+      <<: *redis-healthcheck
+      interval: 3s
+      timeout: 3s
+
+  test-nats:
+    image: nats:2.11-alpine
+    profiles: [test]
+    command: ["-js", "-m", "8222"]
+
+  test-qdrant:
+    image: qdrant/qdrant:v1.15.1
+    profiles: [test]
+    volumes:
+      - qdrant_test_data:/qdrant/storage
+
+  test-clickhouse:
+    image: clickhouse/clickhouse-server:24.8
+    profiles: [test]
+    environment:
+      CLICKHOUSE_DB: ${CLICKHOUSE_DATABASE:-analytics}
+      CLICKHOUSE_USER: ${CLICKHOUSE_USER:-analytics}
+      CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:-analytics}
+    tmpfs:
+      - /var/lib/clickhouse
+    healthcheck:
+      <<: *clickhouse-healthcheck
+      interval: 3s
+      timeout: 3s
+
+  ml-test:
+    build: ./ml
+    profiles: [test]
+    environment:
+      <<: *ml-env
+      NATS_URL: nats://test-nats:4222
+      QDRANT_URL: http://test-qdrant:6333
+      REDIS_HOST: test-redis
+    volumes:
+      - ./ml/data:/app/ml/data:ro
+    depends_on:
+      test-nats:
+        condition: service_started
+      test-qdrant:
+        condition: service_started
+      test-redis:
+        condition: service_healthy
+
+  api-test:
+    build: ./backend
+    profiles: [test]
+    environment:
+      <<: *api-env
+      DB_HOST: test-postgres
+      REDIS_HOST: test-redis
+      NATS_URL: nats://test-nats:4222
+      CLICKHOUSE_HOST: test-clickhouse
+      RECOMMENDATION_ML_ROLLOUT_PERCENT: 100
+    depends_on:
+      test-postgres:
+        condition: service_healthy
+      test-redis:
+        condition: service_healthy
+      test-clickhouse:
+        condition: service_healthy
+      test-nats:
+        condition: service_started
+      ml-test:
+        condition: service_started
+      migrate-test:
+        condition: service_completed_successfully
+    healthcheck: *api-healthcheck
+    volumes:
+      - backend_test_static_data:/app/backend/src/static
+
+  migrate-test:
+    build: ./backend
+    profiles: [test]
+    entrypoint: ["python", "-m", "backend.src.run_migrations"]
+    command: ["upgrade", "head"]
+    environment:
+      <<: *api-env
+      DB_HOST: test-postgres
+      REDIS_HOST: test-redis
+      CLICKHOUSE_HOST: test-clickhouse
+    depends_on:
+      test-postgres:
+        condition: service_healthy
+
+  backend-test-runner:
+    build: ./backend
+    profiles: [test]
+    environment:
+      TEST_SERVER_URL: http://api-test:8080
+      PYTHONDONTWRITEBYTECODE: "1"
+    volumes:
+      - ./backend/tests:/app/backend/tests:ro
+    depends_on:
+      api-test:
+        condition: service_healthy
+      ml-test:
+        condition: service_started
+    command:
+      - pytest
+      - -p
+      - no:cacheprovider
+      - -c
+      - backend/tests/pytest.ini
+      - -o
+      - tavern-global-cfg=backend/tests/config-docker.yml
+      - -v
+      - backend/tests
+
+  frontend-smoke-runner:
+    build: ./frontend/smoke
+    profiles: [test]
+    environment:
+      FRONTEND_SERVER_URL: http://nginx-test
+    depends_on:
+      nginx-test:
+        condition: service_healthy
+
+volumes:
+  postgres_data:
+  redis_data:
+  qdrant_data:
+  clickhouse_data:
+  qdrant_test_data:
+  frontend_dist:
+  backend_static_data:
+  backend_test_static_data:

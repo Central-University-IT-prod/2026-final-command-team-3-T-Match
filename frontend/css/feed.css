@@ -1,0 +1,229 @@
+.feed-screen {
+  padding-top: 8px;
+  height: 100%;
+  /* Wider cards on mobile: reduce side padding from 32px to 12px */
+  padding-left: 12px;
+  padding-right: 12px;
+}
+
+.feed-flex-container {
+  display: flex;
+  flex-direction: column;
+  /* Height: viewport - topbar(~80px) - bottom_nav(~60px) - gap(~24px) */
+  height: calc(100vh - 164px); 
+  height: calc(100dvh - 164px);
+}
+
+@media (min-width: 900px) {
+  /* Restore wider padding on large screens if needed, or keep for consistency */
+  .feed-screen {
+    padding-left: 32px;
+    padding-right: 32px;
+  }
+
+  .feed-flex-container {
+    height: calc(100vh - 140px);
+    max-height: 800px;
+  }
+}
+
+.feed-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 16px;
+  margin-bottom: 12px;
+}
+
+.feed-subtitle {
+  font-size: 14px;
+  color: #6d6d6d;
+  font-weight: 500;
+  margin-top: 6px;
+}
+
+.feed-pill {
+  background: var(--text);
+  color: #ffffff;
+  padding: 8px 14px;
+  border-radius: 999px;
+  font-weight: 700;
+  font-size: 12px;
+}
+
+.feed-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 520px) minmax(0, 1fr);
+  gap: 24px;
+  align-items: start;
+}
+
+.feed-stack {
+  display: flex;
+  justify-content: center;
+}
+
+.feed-side {
+  display: grid;
+  gap: 16px;
+}
+
+.match-card {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  transform-origin: bottom center;
+  background: var(--card);
+  border-radius: 20px;
+  padding: 12px;
+  box-shadow: var(--shadow);
+  border: 1px solid #f0f0f0;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  box-sizing: border-box;
+}
+
+.match-card.back-1 {
+  top: 0;
+  transform: translateY(20px) scale(0.95);
+  transform-origin: bottom center;
+  opacity: 1;
+  z-index: 1;
+  background: #fdfdfd;
+  box-shadow: 0 4px 12px rgba(0,0,0,0.06);
+}
+
+.match-card.back-2 {
+  top: 0;
+  transform: translateY(40px) scale(0.9);
+  transform-origin: bottom center;
+  opacity: 1;
+  z-index: 0;
+  background: #fafafa;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.04);
+}
+
+.match-card.main {
+  top: 0;
+  transform: translateY(0) scale(1);
+  transform-origin: bottom center;
+  z-index: 2;
+}
+
+.match-card.main,
+
+.match-card {
+  cursor: grab;
+  user-select: none;
+  transition: transform 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+  will-change: transform;
+}
+
+.match-card:active {
+  cursor: grabbing;
+}
+
+.match-card.main {
+  touch-action: none;
+}
+
+/* Swipe Indicators */
+
+.match-card.swiped-out {
+  z-index: 100 !important;
+  pointer-events: none;
+}
+
+.match-card.ghost {
+  pointer-events: none;
+}
+
+/* Smooth card appearance */
+
+.match-card.initial-appear {
+  animation: cardAppear 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+}
+
+.match-criteria {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  width: 100%;
+}
+
+.match-summary {
+  font-size: 14px;
+  line-height: 1.45;
+  color: #1f2937;
+  font-weight: 600;
+  max-width: 92%;
+}
+
+.match-meta-note {
+  font-size: 12px;
+  line-height: 1.4;
+  color: #6b7280;
+  font-weight: 500;
+}
+
+.match-score {
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.match-label {
+  font-size: 13px;
+  font-weight: 500;
+  opacity: 0.9;
+}
+
+.feed-actions {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.match-overlay {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  background: linear-gradient(135deg, #4ade80 0%, #166534 100%);
+  z-index: 1000;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  overflow: hidden;
+  color: white;
+  transition: opacity 0.3s ease;
+}
+
+.match-background {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 0;
+  pointer-events: none;
+}
+
+.match-heart-bg {
+  position: absolute; 
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 150%; 
+  fill: rgba(255, 255, 255, 0.1);
+}
+
+/* Disable animations while dragging for performance */
+.match-card.dragging {
+  transition: none !important;
+  animation: none !important;
+}

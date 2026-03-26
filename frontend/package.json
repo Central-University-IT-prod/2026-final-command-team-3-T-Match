@@ -1,0 +1,16 @@
+{
+  "name": "t-match-frontend",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "check": "node ./scripts/check-modules.mjs",
+    "lint": "npm run check",
+    "test": "npm run check"
+  },
+  "dependencies": {
+    "body-parser": "^2.2.2",
+    "cors": "^2.8.6",
+    "express": "^5.2.1"
+  }
+}

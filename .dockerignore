@@ -1,0 +1,10 @@
+*
+!frontend/
+!frontend/**
+!nginx/
+!nginx/default.conf.template
+!nginx/Dockerfile
+frontend/node_modules/
+frontend/node_modules/**
+frontend/tests/
+frontend/tests/**

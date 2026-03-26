@@ -1,0 +1,136 @@
+---
+test_name: Frontend includes mobile viewport setup for responsive UI
+stages:
+  - name: Root HTML includes viewport configuration
+    request:
+      url: "{frontend_server_url}/"
+      method: GET
+    response:
+      status_code: 200
+      verify_response_with:
+        - function: frontend.tests.helpers:verify_frontend_html
+          extra_kwargs:
+            marker: "<meta name=\"viewport\""
+
+---
+test_name: Frontend responsive styles are exposed and include media queries
+stages:
+  - name: Main stylesheet references responsive bundles
+    request:
+      url: "{frontend_server_url}/styles.css"
+      method: GET
+    response:
+      status_code: 200
+      verify_response_with:
+        - function: frontend.tests.helpers:verify_response_contains_all
+          extra_kwargs:
+            markers:
+              - "css/main_4.css"
+              - "css/main_6.css"
+              - "css/main_7.css"
+
+  - name: Mobile focused stylesheet contains max-width media query
+    request:
+      url: "{frontend_server_url}/css/main_4.css"
+      method: GET
+    response:
+      status_code: 200
+      verify_response_with:
+        - function: frontend.tests.helpers:verify_response_contains_all
+          extra_kwargs:
+            markers:
+              - "@media (max-width: 480px)"
+              - "@media (max-width: 980px)"
+
+  - name: Shell stylesheet contains tablet mobile media query
+    request:
+      url: "{frontend_server_url}/css/shell.css"
+      method: GET
+    response:
+      status_code: 200
+      verify_response_with:
+        - function: frontend.tests.helpers:verify_response_contains_all
+          extra_kwargs:
+            markers:
+              - "@media (max-width: 768px)"
+
+---
+test_name: Feed page defines loading empty and error client states
+stages:
+  - name: Load feed page module and verify key states
+    request:
+      url: "{frontend_server_url}/pages/feed.js"
+      method: GET
+    response:
+      status_code: 200
+      verify_response_with:
+        - function: frontend.tests.helpers:verify_response_contains_all
+          extra_kwargs:
+            markers:
+              - "Подбираем рекомендации"
+              - "Анкеты закончились"
+              - "Не удалось дозагрузить следующие рекомендации."
+
+---
+test_name: Chat page defines empty loading and error client states
+stages:
+  - name: Load chat page module and verify state rendering strings
+    request:
+      url: "{frontend_server_url}/pages/chat.js"
+      method: GET
+    response:
+      status_code: 200
+      verify_response_with:
+        - function: frontend.tests.helpers:verify_response_contains_all
+          extra_kwargs:
+            markers:
+              - "Сообщений пока нет"
+              - "Загружаем диалог"
+              - "Не удалось открыть диалог"
+
+---
+test_name: Profile page defines error state strings
+stages:
+  - name: Load profile page module and verify known error labels
+    request:
+      url: "{frontend_server_url}/pages/profile.js"
+      method: GET
+    response:
+      status_code: 200
+      verify_response_with:
+        - function: frontend.tests.helpers:verify_response_contains_all
+          extra_kwargs:
+            markers:
+              - "Не удалось загрузить транзакции."
+              - "Не удалось загрузить блокировки."
+
+---
+test_name: Router and app modules contain navigation and safety handling
+stages:
+  - name: Router module includes client navigation handlers
+    request:
+      url: "{frontend_server_url}/router.js"
+      method: GET
+    response:
+      status_code: 200
+      verify_response_with:
+        - function: frontend.tests.helpers:verify_response_contains_all
+          extra_kwargs:
+            markers:
+              - "data-action='go-back'"
+              - "data-link"
+              - "window.addEventListener(\"hashchange\""
+
+  - name: App module includes route map and global error handling
+    request:
+      url: "{frontend_server_url}/app.js"
+      method: GET
+    response:
+      status_code: 200
+      verify_response_with:
+        - function: frontend.tests.helpers:verify_response_contains_all
+          extra_kwargs:
+            markers:
+              - "path: \"/login\""
+              - "path: \"/feed\""
+              - "unhandledrejection"

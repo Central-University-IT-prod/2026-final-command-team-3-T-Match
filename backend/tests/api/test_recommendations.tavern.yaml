@@ -1,0 +1,100 @@
+test_name: Recommendations include candidate preview for feed
+
+stages:
+  - name: Register first user for recommendations
+    request:
+      url: "{test_server_url}/api/v1/auth/register"
+      method: POST
+      json:
+        email: "reco-source@example.com"
+        password: "RecoSource123!"
+        gender: "MALE"
+        first_name: "Илья"
+        last_name: "Смирнов"
+        age: 28
+    response:
+      status_code: 200
+      save:
+        json:
+          source_token: accessToken
+
+  - name: Register second user for recommendations
+    request:
+      url: "{test_server_url}/api/v1/auth/register"
+      method: POST
+      json:
+        email: "reco-target@example.com"
+        password: "RecoTarget123!"
+        gender: "FEMALE"
+        first_name: "Анна"
+        last_name: "Иванова"
+        age: 25
+    response:
+      status_code: 200
+
+  - name: Register third user for recommendations
+    request:
+      url: "{test_server_url}/api/v1/auth/register"
+      method: POST
+      json:
+        email: "reco-third@example.com"
+        password: "RecoThird123!"
+        gender: "FEMALE"
+        first_name: "Мария"
+        last_name: "Петрова"
+        age: 27
+    response:
+      status_code: 200
+
+  - name: Get next recommendation with user preview
+    request:
+      url: "{test_server_url}/api/v1/recommendations/next"
+      method: GET
+      headers:
+        Authorization: "Bearer {source_token}"
+    response:
+      status_code: 200
+      verify_response_with:
+        function: backend.tests.helpers:verify_recommendation_response
+      save:
+        json:
+          recommendation_id: id
+          first_recommended_user_id: recommended_user_id
+
+  - name: Mark recommendation as shown
+    request:
+      url: "{test_server_url}/api/v1/recommendations/{recommendation_id}/shown"
+      method: POST
+      headers:
+        Authorization: "Bearer {source_token}"
+    response:
+      status_code: 200
+      verify_response_with:
+        function: backend.tests.helpers:verify_recommendation_response
+
+  - name: Perform action for shown recommendation
+    request:
+      url: "{test_server_url}/api/v1/actions"
+      method: POST
+      headers:
+        Authorization: "Bearer {source_token}"
+      json:
+        target_user_id: "{first_recommended_user_id}"
+        action_type: "dislike"
+        recommendation_id: "{recommendation_id}"
+    response:
+      status_code: 201
+
+  - name: Actioned user should not be returned again
+    request:
+      url: "{test_server_url}/api/v1/recommendations/next"
+      method: GET
+      headers:
+        Authorization: "Bearer {source_token}"
+    response:
+      status_code: 200
+      verify_response_with:
+        - function: backend.tests.helpers:verify_recommendation_response
+        - function: backend.tests.helpers:verify_recommendation_user_changed
+          extra_kwargs:
+            previous_user_id: "{first_recommended_user_id}"

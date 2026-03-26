@@ -1,0 +1,33 @@
+.app {
+  min-height: 100vh;
+  max-width: none;
+  margin: 0;
+  background: var(--bg);
+  position: relative;
+  border-radius: 0;
+  box-shadow: none;
+  overflow: hidden;
+}
+
+.screen {
+  padding: 0 32px;
+  position: relative;
+  z-index: 1;
+  max-width: 980px;
+  margin: 0 auto;
+}
+
+.screen.has-bottom-nav {
+  padding-bottom: 160px;
+}
+
+.screen.has-chat-input {
+  padding-bottom: 240px;
+}
+
+.app-title {
+  font-size: 24px;
+  font-weight: 700;
+  color: var(--text);
+  letter-spacing: 0.3px;
+}

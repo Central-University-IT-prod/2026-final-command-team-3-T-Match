@@ -1,0 +1,101 @@
+---
+test_name: Get incoming likes from actions history
+stages:
+  - name: Register a user for incoming likes history
+    request:
+      url: "{test_server_url}/api/v1/auth/register"
+      method: POST
+      json:
+        email: "actions-incoming-like@example.com"
+        password: "ActionsIncoming123!"
+        gender: "FEMALE"
+    response:
+      status_code: 200
+      save:
+        json:
+          user_token: accessToken
+
+  - name: Load incoming likes
+    request:
+      url: "{test_server_url}/api/v1/actions/me?page=0&size=20&direction=incoming&action_type=like"
+      method: GET
+      headers:
+        Authorization: "Bearer {user_token}"
+    response:
+      status_code: 200
+      strict: false
+      json:
+        page: 0
+        size: 20
+      verify_response_with:
+        function: backend.tests.helpers:verify_action_history_list
+
+---
+test_name: Get outgoing dislikes from actions history
+stages:
+  - name: Register a user for outgoing dislikes history
+    request:
+      url: "{test_server_url}/api/v1/auth/register"
+      method: POST
+      json:
+        email: "actions-outgoing-dislike@example.com"
+        password: "ActionsOutgoing123!"
+        gender: "MALE"
+    response:
+      status_code: 200
+      save:
+        json:
+          user_token: accessToken
+
+  - name: Load outgoing dislikes
+    request:
+      url: "{test_server_url}/api/v1/actions/me?page=0&size=20&direction=outgoing&action_type=dislike"
+      method: GET
+      headers:
+        Authorization: "Bearer {user_token}"
+    response:
+      status_code: 200
+      strict: false
+      json:
+        page: 0
+        size: 20
+      verify_response_with:
+        function: backend.tests.helpers:verify_action_history_list
+
+---
+test_name: Get actions history without auth
+stages:
+  - name: Try to load actions history without token
+    request:
+      url: "{test_server_url}/api/v1/actions/me?page=0&size=20&direction=incoming&action_type=like"
+      method: GET
+    response:
+      status_code: 401
+      verify_response_with:
+        function: backend.tests.helpers:verify_error_response
+
+---
+test_name: Get actions history with invalid direction
+stages:
+  - name: Register user for invalid direction scenario
+    request:
+      url: "{test_server_url}/api/v1/auth/register"
+      method: POST
+      json:
+        email: "actions-invalid-direction@example.com"
+        password: "ActionsInvalidDirection123!"
+        gender: "MALE"
+    response:
+      status_code: 200
+      save:
+        json:
+          user_token: accessToken
+
+  - name: Try to load actions history with invalid direction enum
+    request:
+      url: "{test_server_url}/api/v1/actions/me?page=0&size=20&direction=sideways&action_type=like"
+      method: GET
+      headers:
+        Authorization: "Bearer {user_token}"
+    response:
+      status_code: 422

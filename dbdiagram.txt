@@ -1,0 +1,229 @@
+// Use DBML to define your database structure
+// Docs: https://dbml.dbdiagram.io/docs
+
+Enum user_gender {
+  MALE
+  FEMALE
+}
+
+Enum user_role {
+  ADMIN
+  USER
+}
+
+Enum action_type {
+  like
+  dislike
+}
+
+Enum recommendation_status {
+  new
+  shown
+  liked
+  disliked
+  skipped
+  blocked
+  matched
+}
+
+Enum match_status {
+  active
+  closed
+  blocked
+}
+
+Enum conversation_status {
+  active
+  closed
+  blocked
+}
+
+Table users {
+  id varchar [primary key]
+  email varchar [not null, unique]
+  password_hash varchar [not null]
+  gender user_gender [not null]
+  first_name text
+  last_name text
+  age int
+  photo_url text
+  role user_role [not null, default: 'USER']
+  createdAt timestamp [not null]
+
+  Note: 'Пользователь сервиса. Идентификатор хранится как строка, приложение генерирует UUID.'
+}
+
+Table banking_transactions {
+  id varchar [primary key]
+  user_id varchar [not null]
+  real_transaction_dttm timestamp [not null]
+  party_rk varchar [not null]
+  transaction_rk varchar [not null, unique]
+  merchant_type_code varchar
+  merchant_nm varchar
+  category_nm varchar
+  is_visible boolean [not null, default: true]
+  created_at timestamp [not null]
+
+  Note: 'Банковские транзакции пользователя, используемые как источник сигналов.'
+}
+
+Table user_actions {
+  id varchar [primary key]
+  actor_user_id varchar [not null]
+  target_user_id varchar [not null]
+  action_type action_type [not null]
+  recommendation_id varchar
+  created_at timestamp [not null]
+
+  Note: 'Лайки и дизлайки между пользователями.'
+}
+
+Table recommendations {
+  id varchar [primary key]
+  user_id varchar [not null]
+  recommended_user_id varchar [not null]
+  score float
+  explanation_text varchar [not null]
+  status recommendation_status [not null, default: 'new']
+  created_at timestamp [not null]
+  shown_at timestamp
+
+  Note: 'Кандидат, который был сгенерирован и показан пользователю.'
+}
+
+Table matches {
+  id varchar [primary key]
+  user1_id varchar [not null]
+  user2_id varchar [not null]
+  status match_status [not null, default: 'active']
+  created_at timestamp [not null]
+  closed_at timestamp
+
+  Note: 'Матч между двумя пользователями после взаимного лайка.'
+}
+
+Table conversations {
+  id varchar [primary key]
+  match_id varchar [not null, unique]
+  status conversation_status [not null, default: 'active']
+  created_at timestamp [not null]
+  closed_at timestamp
+
+  Note: 'Чат, привязанный к матчу один-к-одному.'
+}
+
+Table messages {
+  id varchar [primary key]
+  conversation_id varchar [not null]
+  sender_user_id varchar [not null]
+  message_text varchar [not null]
+  created_at timestamp [not null]
+}
+
+Table blocks {
+  id varchar [primary key]
+  blocker_user_id varchar [not null]
+  blocked_user_id varchar [not null]
+  reason varchar
+  created_at timestamp [not null]
+
+  Note: 'Блокировка пользователя. Отдельного уникального ограничения на пару нет.'
+}
+
+Table experiment_assignments {
+  id varchar [primary key]
+  experiment_key varchar [not null]
+  user_id varchar [not null]
+  variant varchar [not null]
+  created_at timestamp [not null]
+
+  Indexes {
+    experiment_key
+    user_id
+    (experiment_key, user_id) [unique, name: 'uq_experiment_assignments_user_key']
+  }
+
+  Note: 'Назначение пользователя в эксперимент и вариант.'
+}
+
+Table recommendation_experiment_contexts {
+  recommendation_id varchar [primary key]
+  experiment_key varchar [not null]
+  variant varchar [not null]
+  model_version varchar
+  created_at timestamp [not null]
+
+  Indexes {
+    experiment_key
+    variant
+  }
+
+  Note: 'Экспериментальный контекст, сохраненный для конкретной рекомендации.'
+}
+
+Table match_experiment_contexts {
+  match_id varchar [primary key]
+  experiment_key varchar [not null]
+  variant varchar [not null]
+  model_version varchar
+  created_at timestamp [not null]
+
+  Indexes {
+    experiment_key
+    variant
+  }
+
+  Note: 'Экспериментальный контекст, сохраненный для конкретного матча.'
+}
+
+Table audit_log {
+  id varchar [primary key]
+  user_id varchar [not null]
+  action varchar [not null]
+  entity_type varchar
+  entity_id varchar
+  target_user_id varchar
+  details text
+  created_at timestamp [not null]
+
+  Indexes {
+    user_id
+    action
+    created_at
+  }
+
+  Note: 'Аудит-действия приложения. Поле action хранится строкой, без DB enum.'
+}
+
+// =========================
+// References
+// =========================
+
+Ref: banking_transactions.user_id > users.id
+
+Ref: user_actions.actor_user_id > users.id
+Ref: user_actions.target_user_id > users.id
+
+Ref: recommendations.user_id > users.id
+Ref: recommendations.recommended_user_id > users.id
+
+Ref: matches.user1_id > users.id
+Ref: matches.user2_id > users.id
+
+Ref: conversations.match_id > matches.id
+
+Ref: messages.conversation_id > conversations.id
+Ref: messages.sender_user_id > users.id
+
+Ref: blocks.blocker_user_id > users.id
+Ref: blocks.blocked_user_id > users.id
+
+Ref: experiment_assignments.user_id > users.id
+
+Ref: recommendation_experiment_contexts.recommendation_id > recommendations.id
+
+Ref: match_experiment_contexts.match_id > matches.id
+
+Ref: audit_log.user_id > users.id
+Ref: audit_log.target_user_id > users.id

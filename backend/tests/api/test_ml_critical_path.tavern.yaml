@@ -1,0 +1,368 @@
+---
+test_name: ML critical path creates match, opens chat, and respects block lifecycle
+stages:
+  - name: Login as admin for experiment metrics
+    request:
+      url: "{test_server_url}/api/v1/auth/login"
+      method: POST
+      json:
+        email: "{ADMIN_EMAIL}"
+        password: "{ADMIN_PASSWORD}"
+    response:
+      status_code: 200
+      save:
+        json:
+          admin_token: accessToken
+
+  - name: Read baseline metrics for recommendation experiment
+    request:
+      url: "{test_server_url}/api/v1/experiments/recommendation_ranker_v1/metrics"
+      method: GET
+      headers:
+        Authorization: "Bearer {admin_token}"
+    response:
+      status_code: 200
+      save:
+        json:
+          baseline_ml_recommendation_requests: variants[0].recommendation_requests
+          baseline_ml_candidate_loads: variants[0].candidate_loads
+          baseline_ml_generated_recommendations: variants[0].generated_recommendations
+          baseline_ml_shown_recommendations: variants[0].shown_recommendations
+          baseline_ml_likes: variants[0].likes
+          baseline_ml_matches: variants[0].matches
+          baseline_ml_first_messages: variants[0].first_messages
+          baseline_ml_blocks: variants[0].blocks
+          baseline_ml_fallback_count: variants[0].fallback_count
+
+  - name: Register male user for ML source side
+    request:
+      url: "{test_server_url}/api/v1/auth/register"
+      method: POST
+      json:
+        email: "ml-critical-source@example.com"
+        password: "MlCriticalSource123!"
+        gender: "MALE"
+        first_name: "Илья"
+        last_name: "Орлов"
+        age: 18
+    response:
+      status_code: 200
+      save:
+        json:
+          source_user_id: user.id
+          source_token: accessToken
+
+  - name: Register female user for ML target side
+    request:
+      url: "{test_server_url}/api/v1/auth/register"
+      method: POST
+      json:
+        email: "ml-critical-target@example.com"
+        password: "MlCriticalTarget123!"
+        gender: "FEMALE"
+        first_name: "Анна"
+        last_name: "Соколова"
+        age: 19
+    response:
+      status_code: 200
+      save:
+        json:
+          target_user_id: user.id
+          target_token: accessToken
+
+  - name: Source user gets ML recommendation
+    request:
+      url: "{test_server_url}/api/v1/recommendations/next"
+      method: GET
+      headers:
+        Authorization: "Bearer {source_token}"
+    response:
+      status_code: 200
+      strict: false
+      json:
+        recommended_user_id: "{target_user_id}"
+      verify_response_with:
+        function: backend.tests.helpers:verify_recommendation_response
+      save:
+        json:
+          source_recommendation_id: id
+
+  - name: Mark source recommendation as shown
+    request:
+      url: "{test_server_url}/api/v1/recommendations/{source_recommendation_id}/shown"
+      method: POST
+      headers:
+        Authorization: "Bearer {source_token}"
+    response:
+      status_code: 200
+      strict: false
+      json:
+        id: "{source_recommendation_id}"
+        recommended_user_id: "{target_user_id}"
+
+  - name: Source user likes target user
+    request:
+      url: "{test_server_url}/api/v1/actions"
+      method: POST
+      headers:
+        Authorization: "Bearer {source_token}"
+      json:
+        target_user_id: "{target_user_id}"
+        action_type: "like"
+        recommendation_id: "{source_recommendation_id}"
+    response:
+      status_code: 201
+      strict: false
+      json:
+        action:
+          actor_user_id: "{source_user_id}"
+          target_user_id: "{target_user_id}"
+          action_type: "like"
+
+  - name: Target user gets reciprocal ML recommendation
+    request:
+      url: "{test_server_url}/api/v1/recommendations/next"
+      method: GET
+      headers:
+        Authorization: "Bearer {target_token}"
+    response:
+      status_code: 200
+      strict: false
+      json:
+        recommended_user_id: "{source_user_id}"
+      verify_response_with:
+        function: backend.tests.helpers:verify_recommendation_response
+      save:
+        json:
+          target_recommendation_id: id
+
+  - name: Mark target recommendation as shown
+    request:
+      url: "{test_server_url}/api/v1/recommendations/{target_recommendation_id}/shown"
+      method: POST
+      headers:
+        Authorization: "Bearer {target_token}"
+    response:
+      status_code: 200
+      strict: false
+      json:
+        id: "{target_recommendation_id}"
+        recommended_user_id: "{source_user_id}"
+
+  - name: Target user likes source user and creates match
+    request:
+      url: "{test_server_url}/api/v1/actions"
+      method: POST
+      headers:
+        Authorization: "Bearer {target_token}"
+      json:
+        target_user_id: "{source_user_id}"
+        action_type: "like"
+        recommendation_id: "{target_recommendation_id}"
+    response:
+      status_code: 201
+      strict: false
+      json:
+        action:
+          actor_user_id: "{target_user_id}"
+          target_user_id: "{source_user_id}"
+          action_type: "like"
+      save:
+        json:
+          match_id: match_id
+
+  - name: Source user sees active conversation for created match
+    request:
+      url: "{test_server_url}/api/v1/conversations?page=0&size=20"
+      method: GET
+      headers:
+        Authorization: "Bearer {source_token}"
+    response:
+      status_code: 200
+      strict: false
+      json:
+        total: 1
+        page: 0
+        size: 20
+        items:
+          - match_id: "{match_id}"
+            status: "active"
+            participant:
+              id: "{target_user_id}"
+      save:
+        json:
+          conversation_id: items[0].id
+
+  - name: Source user sends first message in conversation
+    request:
+      url: "{test_server_url}/api/v1/conversations/{conversation_id}/messages"
+      method: POST
+      headers:
+        Authorization: "Bearer {source_token}"
+      json:
+        message_text: "Привет! Давай познакомимся."
+    response:
+      status_code: 201
+      strict: false
+      json:
+        conversation_id: "{conversation_id}"
+        sender_user_id: "{source_user_id}"
+        message_text: "Привет! Давай познакомимся."
+
+  - name: Source user loads message history
+    request:
+      url: "{test_server_url}/api/v1/conversations/{conversation_id}/messages?page=0&size=20"
+      method: GET
+      headers:
+        Authorization: "Bearer {source_token}"
+    response:
+      status_code: 200
+      strict: false
+      json:
+        total: 1
+        page: 0
+        size: 20
+        items:
+          - conversation_id: "{conversation_id}"
+            sender_user_id: "{source_user_id}"
+            message_text: "Привет! Давай познакомимся."
+
+  - name: Source user blocks target user and closes relationship
+    request:
+      url: "{test_server_url}/api/v1/blocks"
+      method: POST
+      headers:
+        Authorization: "Bearer {source_token}"
+      json:
+        blocked_user_id: "{target_user_id}"
+        reason: "critical-path-safety-check"
+    response:
+      status_code: 201
+      strict: false
+      json:
+        blocker_user_id: "{source_user_id}"
+        blocked_user_id: "{target_user_id}"
+        reason: "critical-path-safety-check"
+      verify_response_with:
+        function: backend.tests.helpers:verify_block_response
+      save:
+        json:
+          block_id: id
+
+  - name: Conversation becomes closed after block
+    request:
+      url: "{test_server_url}/api/v1/conversations/{conversation_id}"
+      method: GET
+      headers:
+        Authorization: "Bearer {source_token}"
+    response:
+      status_code: 200
+      strict: false
+      json:
+        id: "{conversation_id}"
+        match_id: "{match_id}"
+        status: "closed"
+        participant:
+          id: "{target_user_id}"
+
+  - name: Sending message while blocked is forbidden
+    request:
+      url: "{test_server_url}/api/v1/conversations/{conversation_id}/messages"
+      method: POST
+      headers:
+        Authorization: "Bearer {source_token}"
+      json:
+        message_text: "Это сообщение не должно пройти."
+    response:
+      status_code: 409
+      verify_response_with:
+        function: backend.tests.helpers:verify_error_response
+
+  - name: Source user sees one block in list
+    request:
+      url: "{test_server_url}/api/v1/blocks/me?page=0&size=20"
+      method: GET
+      headers:
+        Authorization: "Bearer {source_token}"
+    response:
+      status_code: 200
+      strict: false
+      json:
+        total: 1
+        page: 0
+        size: 20
+        items:
+          - id: "{block_id}"
+            blocked_user_id: "{target_user_id}"
+
+  - name: Source user removes block
+    request:
+      url: "{test_server_url}/api/v1/blocks/{block_id}"
+      method: DELETE
+      headers:
+        Authorization: "Bearer {source_token}"
+    response:
+      status_code: 204
+
+  - name: Conversation becomes active again after unblock
+    request:
+      url: "{test_server_url}/api/v1/conversations/{conversation_id}"
+      method: GET
+      headers:
+        Authorization: "Bearer {source_token}"
+    response:
+      status_code: 200
+      strict: false
+      json:
+        id: "{conversation_id}"
+        match_id: "{match_id}"
+        status: "active"
+        participant:
+          id: "{target_user_id}"
+
+  - name: Sending message after unblock works again
+    request:
+      url: "{test_server_url}/api/v1/conversations/{conversation_id}/messages"
+      method: POST
+      headers:
+        Authorization: "Bearer {source_token}"
+      json:
+        message_text: "После разблокировки чат снова активен."
+    response:
+      status_code: 201
+      strict: false
+      json:
+        conversation_id: "{conversation_id}"
+        sender_user_id: "{source_user_id}"
+        message_text: "После разблокировки чат снова активен."
+
+  - name: Experiment metrics confirm ML path without fallback
+    request:
+      url: "{test_server_url}/api/v1/experiments/recommendation_ranker_v1/metrics"
+      method: GET
+      headers:
+        Authorization: "Bearer {admin_token}"
+    response:
+      status_code: 200
+      verify_response_with:
+        function: backend.tests.helpers:verify_experiment_metrics_delta
+        extra_kwargs:
+          variant: "ml"
+          baseline_recommendation_requests: "{baseline_ml_recommendation_requests}"
+          recommendation_requests_delta: 2
+          baseline_candidate_loads: "{baseline_ml_candidate_loads}"
+          candidate_loads_delta: 2
+          baseline_generated_recommendations: "{baseline_ml_generated_recommendations}"
+          generated_recommendations_delta: 2
+          baseline_shown_recommendations: "{baseline_ml_shown_recommendations}"
+          shown_recommendations_delta: 2
+          baseline_likes: "{baseline_ml_likes}"
+          likes_delta: 2
+          baseline_matches: "{baseline_ml_matches}"
+          matches_delta: 1
+          baseline_first_messages: "{baseline_ml_first_messages}"
+          first_messages_delta: 1
+          baseline_blocks: "{baseline_ml_blocks}"
+          blocks_delta: 1
+          baseline_fallback_count: "{baseline_ml_fallback_count}"
+          fallback_count_delta: 0
